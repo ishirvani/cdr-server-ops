@@ -1,41 +1,70 @@
+
 name: CDR CI Pipeline
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: Python Unit Tests
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 5
+  build:
+    name: Test and Build Image
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Check Python Version
-        run: python3 --version
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Check Python Syntax
-        run: python3 -m py_compile app.py test_app.py
+        run: python -m py_compile app.py test_app.py
 
       - name: Run Unit Tests
-        run: python3 -m unittest -v test_app
-      - name: Check Docker
-        run: docker info
+        run: python -m unittest -v test_app
 
       - name: Build Docker Image
+        run: docker build -t cdr-api:${GITHUB_SHA} .
+
+      - name: Export Docker Image
         run: |
-          docker build -t cdr-api:${GITHUB_SHA} .
-          docker image inspect cdr-api:${GITHUB_SHA}
-      - name: CI Completed
-        run: echo "CDR CI Pipeline completed successfully"
+          docker save cdr-api:${GITHUB_SHA} | gzip > cdr-api.tar.gz
+
+      - name: Upload Docker Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdr-api-image
+          path: cdr-api.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+  transfer:
+    name: Transfer Image to CDR Server
+    needs: build
+    runs-on: [self-hosted, linux, x64]
+
+    steps:
+      - name: Download Docker Image
+        uses: actions/download-artifact@v4
+        with:
+          name: cdr-api-image
+
+      - name: Load Docker Image
+        run: docker load -i cdr-api.tar.gz
+
+      - name: Verify Docker Image
+        run: docker image inspect cdr-api:${GITHUB_SHA}
+
+      - name: Show Docker Images
+        run: docker images
+
+      - name: Cleanup Archive
+        run: rm -f cdr-api.tar.gz
