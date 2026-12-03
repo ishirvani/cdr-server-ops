@@ -1,0 +1,35 @@
+name: CDR CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python Unit Tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Check Python Version
+        run: python3 --version
+
+      - name: Check Python Syntax
+        run: python3 -m py_compile app.py test_app.py
+
+      - name: Run Unit Tests
+        run: python3 -m unittest -v test_app
+
+      - name: CI Completed
+        run: echo "CDR CI Pipeline completed successfully"
