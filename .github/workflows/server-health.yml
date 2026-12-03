@@ -1,0 +1,44 @@
+name: CDR Server Health Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server-health:
+    runs-on: [self-hosted, Linux, X64, cdr-ops]
+    timeout-minutes: 5
+
+    steps:
+      - name: Server Information
+        run: |
+          hostname
+          whoami
+          date
+          uptime
+          uname -a
+
+      - name: CPU Information
+        run: |
+          nproc
+          lscpu
+
+      - name: Memory Information
+        run: free -h
+
+      - name: Disk Information
+        run: df -h /
+
+      - name: Docker Information
+        run: |
+          docker --version
+          docker compose version
+          systemctl is-active docker
+
+      - name: SSH Service
+        run: systemctl is-active ssh
+
+      - name: Health Check Completed
+        run: echo "CDR Server Health Check PASSED"
