@@ -1,4 +1,4 @@
-name: CDR API Development CI
+name: CDR API Development CI/CD
 
 on:
   push:
@@ -31,3 +31,131 @@ jobs:
 
       - name: Build development image
         run: docker build -f api/Dockerfile -t cdr-api-dev:${GITHUB_SHA} .
+
+      - name: Export development image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/api-ops'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save "cdr-api-dev:${GITHUB_SHA}" | gzip > cdr-api-dev.tar.gz
+          sha256sum cdr-api-dev.tar.gz > cdr-api-dev.tar.gz.sha256
+
+      - name: Upload development image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/api-ops'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdr-api-dev-image
+          path: |
+            cdr-api-dev.tar.gz
+            cdr-api-dev.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  deploy:
+    name: Deploy FastAPI development to CDR server
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/api-ops'
+    needs: test
+    runs-on: [self-hosted, linux, x64]
+    concurrency:
+      group: cdr-api-dev-deployment
+      cancel-in-progress: false
+
+    steps:
+      - name: Download development image
+        uses: actions/download-artifact@v4
+        with:
+          name: cdr-api-dev-image
+          path: ${{ runner.temp }}/cdr-api-dev-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Verify and load development image
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cdr-api-dev-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          sha256sum -c cdr-api-dev.tar.gz.sha256
+          docker load -i cdr-api-dev.tar.gz
+          docker image inspect "cdr-api-dev:$GITHUB_SHA" --format '{{.Id}}'
+
+      - name: Deploy and verify FastAPI
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          IMAGE="cdr-api-dev:$GITHUB_SHA"
+          CONTAINER="cdr-api-dev"
+          BACKUP="cdr-api-dev-backup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          NEW_ID=""
+          OLD_RUNNING=false
+
+          rollback() {
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              set +e
+              echo "Deployment failed; attempting development rollback."
+              if [ -n "$NEW_ID" ]; then
+                docker logs --tail 50 "$NEW_ID"
+                docker rm -f "$NEW_ID"
+              fi
+              if docker container inspect "$BACKUP" >/dev/null 2>&1; then
+                docker rename "$BACKUP" "$CONTAINER" && {
+                  if [ "$OLD_RUNNING" = true ]; then
+                    docker start "$CONTAINER"
+                  fi
+                }
+              fi
+            fi
+            exit "$rc"
+          }
+
+          trap rollback EXIT
+
+          echo "Checking existing API on 8080 (read-only)"
+          curl -fsS --max-time 5 http://127.0.0.1:8080/health
+          echo
+
+          if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+            OLD_RUNNING=$(docker inspect --format '{{.State.Running}}' "$CONTAINER")
+            docker rename "$CONTAINER" "$BACKUP"
+            if [ "$OLD_RUNNING" = true ]; then
+              docker stop "$BACKUP"
+            fi
+          fi
+
+          NEW_ID=$(docker create --pull=never --name "$CONTAINER" \
+            --restart unless-stopped -p 127.0.0.1:8081:8080 "$IMAGE")
+          docker start "$NEW_ID"
+
+          healthy=false
+          for i in $(seq 1 20); do
+            if response=$(curl -fsS --max-time 3 http://127.0.0.1:8081/health) && \
+              printf '%s' "$response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ok" and d["service"]=="cdr-api" and d["data_source"]=="mock" and d["database"]=="not_configured"'; then
+              echo "$response"
+              healthy=true
+              break
+            fi
+            echo "Waiting for FastAPI: attempt $i"
+            sleep 2
+          done
+          [ "$healthy" = true ]
+
+          curl -fsS --max-time 5 http://127.0.0.1:8081/openapi.json | \
+            python3 -c 'import json,sys; d=json.load(sys.stdin); assert {"/health","/kpi","/alerts"} <= set(d["paths"]); print("OpenAPI endpoints verified")'
+          curl -fsS --max-time 5 http://127.0.0.1:8081/docs >/dev/null
+          [ "$(docker inspect --format '{{.Image}}' "$CONTAINER")" = "$(docker image inspect --format '{{.Id}}' "$IMAGE")" ]
+          curl -fsS --max-time 5 http://127.0.0.1:8080/health
+          echo
+          docker ps --filter "name=^/cdr-api-dev$"
+
+          trap - EXIT
+          if docker container inspect "$BACKUP" >/dev/null 2>&1; then
+            docker rm "$BACKUP" || echo "WARNING: development backup cleanup failed"
+          fi
+          echo "SUCCESS: FastAPI development deployed on localhost:8081"
+
+      - name: Cleanup development archive
+        if: always()
+        shell: bash
+        run: |
+          rm -f -- "$RUNNER_TEMP/cdr-api-dev-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/cdr-api-dev.tar.gz" \
+            "$RUNNER_TEMP/cdr-api-dev-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/cdr-api-dev.tar.gz.sha256"
+          rmdir "$RUNNER_TEMP/cdr-api-dev-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null || true
