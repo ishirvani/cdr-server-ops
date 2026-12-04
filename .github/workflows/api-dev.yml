@@ -79,9 +79,6 @@ jobs:
 
       - name: Deploy and verify FastAPI
         shell: bash
-        env:
-          FORCE_ROLLBACK_TEST: >-
-            ${{ github.event.head_commit.message == 'OPS: controlled rollback test' && 'yes' || 'no' }}
         run: |
           set -Eeuo pipefail
           IMAGE="cdr-api-dev:$GITHUB_SHA"
@@ -148,11 +145,6 @@ jobs:
           curl -fsS --max-time 5 http://127.0.0.1:8080/health
           echo
           docker ps --filter "name=^/cdr-api-dev$"
-
-          if [ "$FORCE_ROLLBACK_TEST" = "yes" ]; then
-            echo "TEST: intentional deployment validation failure"
-            exit 42
-          fi
 
           trap - EXIT
           if docker container inspect "$BACKUP" >/dev/null 2>&1; then
