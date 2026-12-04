@@ -1,5 +1,5 @@
 
-name: CDR CI Pipeline
+name: CDR CI/CD Pipeline
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: cdr-api-deployment
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -46,8 +50,8 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  transfer:
-    name: Transfer Image to CDR Server
+  deploy:
+    name: Transfer and Deploy to CDR Server
     needs: build
     runs-on: [self-hosted, linux, x64]
 
@@ -63,8 +67,101 @@ jobs:
       - name: Verify Docker Image
         run: docker image inspect cdr-api:${GITHUB_SHA}
 
-      - name: Show Docker Images
-        run: docker images
+      - name: Deploy API and Health Check
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          IMAGE="cdr-api:${GITHUB_SHA}"
+          CONTAINER="cdr-api"
+          BACKUP="cdr-api-backup-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          NEW_ID=""
+          OLD_RUNNING="false"
+
+          rollback() {
+            RC=$?
+            if [ "$RC" -ne 0 ]; then
+              set +e
+              echo "Deployment failed. Starting rollback."
+
+              if [ -n "$NEW_ID" ]; then
+                docker logs "$NEW_ID"
+                docker rm -f "$NEW_ID"
+              fi
+
+              if docker container inspect "$BACKUP" >/dev/null 2>&1; then
+                docker rename "$BACKUP" "$CONTAINER"
+                if [ "$OLD_RUNNING" = "true" ]; then
+                  docker start "$CONTAINER"
+                fi
+                echo "Previous container recovery attempted."
+              else
+                echo "No previous container available."
+              fi
+            fi
+            exit "$RC"
+          }
+
+          trap rollback EXIT
+
+          echo "===== PREVIOUS CONTAINER ====="
+
+          if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+            OLD_RUNNING=$(docker inspect \
+              --format '{{.State.Running}}' "$CONTAINER")
+            docker rename "$CONTAINER" "$BACKUP"
+            docker stop "$BACKUP"
+          fi
+
+          echo "===== DEPLOY NEW VERSION ====="
+
+          NEW_ID=$(docker create \
+            --pull=never \
+            --name "$CONTAINER" \
+            --restart unless-stopped \
+            -p 127.0.0.1:8080:8080 \
+            "$IMAGE")
+
+          docker start "$NEW_ID"
+
+          echo "===== API HEALTH CHECK ====="
+
+          HEALTHY=false
+
+          for i in $(seq 1 15); do
+            if RESPONSE=$(curl -fsS --max-time 3 \
+              http://127.0.0.1:8080/health); then
+
+              if printf '%s' "$RESPONSE" | python3 -c \
+                'import sys,json; d=json.load(sys.stdin); assert d["status"]=="ok" and d["service"]=="cdr-api"'; then
+                echo "$RESPONSE"
+                HEALTHY=true
+                break
+              fi
+            fi
+
+            echo "Waiting for API: attempt $i"
+            sleep 2
+          done
+
+          if [ "$HEALTHY" != "true" ]; then
+            echo "ERROR: API health check failed."
+            exit 1
+          fi
+
+          echo "SUCCESS: API is healthy."
+
+          trap - EXIT
+
+          if docker container inspect "$BACKUP" >/dev/null 2>&1; then
+            docker rm "$BACKUP" || echo "WARNING: Backup cleanup failed."
+          fi
+
+          echo "===== DEPLOYMENT COMPLETED ====="
+
+      - name: Show Running Container
+        run: docker ps --filter name=cdr-api
 
       - name: Cleanup Archive
+        if: always()
         run: rm -f cdr-api.tar.gz
