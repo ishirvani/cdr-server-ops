@@ -1,0 +1,33 @@
+name: CDR API Development CI
+
+on:
+  push:
+    branches: [feature/api-ops]
+  pull_request:
+    branches: [main]
+    paths: ['api/**', '.github/workflows/api-dev.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install API dependencies
+        run: python -m pip install -r api/requirements-dev.txt
+
+      - name: Test API
+        run: python -m unittest discover -s api/tests -v
+
+      - name: Build development image
+        run: docker build -f api/Dockerfile -t cdr-api-dev:${GITHUB_SHA} .
