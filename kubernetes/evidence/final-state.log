@@ -1,0 +1,11 @@
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                     SELECTOR
+deployment.apps/cdr-api   1/1     1            1           4m55s   api          cdr-api-monitoring:0.1.0   app=cdr-api
+
+NAME                                DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                     SELECTOR
+replicaset.apps/cdr-api-f8d5b7f65   1         1         1       4m55s   api          cdr-api-monitoring:0.1.0   app=cdr-api,pod-template-hash=f8d5b7f65
+
+NAME                          READY   STATUS    RESTARTS   AGE     IP           NODE                    NOMINATED NODE   READINESS GATES
+pod/cdr-api-f8d5b7f65-xsgrx   1/1     Running   0          2m47s   10.244.0.6   cdr-lab-control-plane   <none>           <none>
+
+NAME              TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE     SELECTOR
+service/cdr-api   ClusterIP   10.96.157.50   <none>        8080/TCP   4m55s   app=cdr-api
