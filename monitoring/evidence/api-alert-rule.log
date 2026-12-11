@@ -1,0 +1,25 @@
+===== CREATE ALERT RULE =====
+===== BACKUP CONFIG =====
+===== INSTALL RULE FILE =====
+===== VALIDATE ALERT RULE =====
+Checking /prometheus/cdr-api-alerts.yml
+  SUCCESS: 1 rules found
+
+===== REGISTER RULE FILE =====
+RULE REGISTERED
+===== VALIDATE PROMETHEUS =====
+Checking /etc/prometheus/prometheus.yml
+  SUCCESS: 1 rule files found
+ SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
+
+Checking /prometheus/cdr-api-alerts.yml
+  SUCCESS: 1 rules found
+
+===== RELOAD CONFIG =====
+prometheus
+===== VERIFY ALERT RULE =====
+CDRApiDown unknown unknown
+CDRApiDown unknown unknown
+CDRApiDown unknown unknown
+CDRApiDown inactive ok
+===== MEMBER04 ALERT RULE: PASS =====

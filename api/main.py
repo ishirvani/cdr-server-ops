@@ -1,3 +1,4 @@
+from api.metrics import install_metrics
 """OPS-01 stage 1: FastAPI with explicit mock data source."""
 from datetime import datetime, timezone
 from typing import Annotated, Literal
@@ -113,3 +114,6 @@ def alerts(f: Annotated[Filters, Depends(filters)]):
     # Filter by alert start (proposed semantics; to confirm with storage team).
     items = [Alert(**r) for r in ALERT_ROWS if matches(r, f) and f.start <= r["start_window"] < f.end]
     return AlertResponse(count=len(items), items=items)
+
+
+install_metrics(app)
