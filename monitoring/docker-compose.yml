@@ -1,0 +1,18 @@
+services:
+  cdr-api-monitoring:
+    image: cdr-api-monitoring:0.1.0
+    container_name: cdr-api-monitoring
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    external: true
+    name: prometheus-docker-compose-main_monitoring

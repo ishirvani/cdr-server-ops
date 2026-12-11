@@ -1,0 +1,13 @@
+groups:
+  - name: cdr-api-alerts
+    interval: 15s
+    rules:
+      - alert: CDRApiDown
+        expr: up{job="cdr-api-monitoring"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "CDR API is unavailable"
+          description: "API scrape has failed for at least 30 seconds."
