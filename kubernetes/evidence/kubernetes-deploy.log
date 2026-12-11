@@ -1,0 +1,24 @@
+===== CREATE APPLICATION MANIFEST =====
+===== APPLY MANIFEST =====
+namespace/cdr-lab created
+deployment.apps/cdr-api created
+service/cdr-api created
+===== WAIT FOR DEPLOYMENT =====
+Waiting for deployment "cdr-api" rollout to finish: 0 of 1 updated replicas are available...
+deployment "cdr-api" successfully rolled out
+===== VERIFY OBJECTS =====
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                     SELECTOR
+deployment.apps/cdr-api   1/1     1            1           6s    api          cdr-api-monitoring:0.1.0   app=cdr-api
+
+NAME                                DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                     SELECTOR
+replicaset.apps/cdr-api-f8d5b7f65   1         1         1       6s    api          cdr-api-monitoring:0.1.0   app=cdr-api,pod-template-hash=f8d5b7f65
+
+NAME                          READY   STATUS    RESTARTS   AGE   IP           NODE                    NOMINATED NODE   READINESS GATES
+pod/cdr-api-f8d5b7f65-rt6m2   1/1     Running   0          6s    10.244.0.5   cdr-lab-control-plane   <none>           <none>
+
+NAME              TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/cdr-api   ClusterIP   10.96.157.50   <none>        8080/TCP   6s    app=cdr-api
+===== TEST API THROUGH SERVICE =====
+{'status': 'ok', 'service': 'cdr-api', 'data_source': 'mock', 'database': 'not_configured'}
+SERVICE CONNECTION: PASS
+===== MEMBER04 KUBERNETES DEPLOY: PASS =====

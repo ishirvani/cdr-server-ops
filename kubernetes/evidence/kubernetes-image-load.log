@@ -1,0 +1,18 @@
+===== VERIFY SYSTEM PODS =====
+deployment "coredns" successfully rolled out
+deployment "local-path-provisioner" successfully rolled out
+NAMESPACE            NAME                                            READY   STATUS    RESTARTS   AGE
+kube-system          coredns-589f44dc88-7gqmr                        1/1     Running   0          6m28s
+kube-system          coredns-589f44dc88-95x62                        1/1     Running   0          6m28s
+kube-system          etcd-cdr-lab-control-plane                      1/1     Running   0          6m35s
+kube-system          kindnet-4mhfl                                   1/1     Running   0          6m28s
+kube-system          kube-apiserver-cdr-lab-control-plane            1/1     Running   0          6m35s
+kube-system          kube-controller-manager-cdr-lab-control-plane   1/1     Running   0          6m35s
+kube-system          kube-proxy-nr7p9                                1/1     Running   0          6m28s
+kube-system          kube-scheduler-cdr-lab-control-plane            1/1     Running   0          6m35s
+local-path-storage   local-path-provisioner-855c7b7774-hdnv2         1/1     Running   0          6m28s
+===== LOAD CDR APPLICATION IMAGE =====
+Image: "cdr-api-monitoring:0.1.0" with ID "sha256:a9c7542868485c6ca3a7f85a81b9cf2477872d31c50f096039ec5a23b9ce9e40" not yet present on node "cdr-lab-control-plane", loading...
+===== VERIFY IMAGE INSIDE NODE =====
+docker.io/library/cdr-api-monitoring            0.1.0                792541945f2d1       52.1MB
+===== CDR IMAGE LOADED: PASS =====
