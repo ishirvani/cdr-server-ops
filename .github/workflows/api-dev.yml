@@ -27,7 +27,7 @@ jobs:
         run: python -m pip install -r api/requirements-dev.txt
 
       - name: Test API
-        run: python -m unittest discover -s api/tests -v
+        run: python -m pytest api/tests -v
 
       - name: Build development image
         run: docker build -f api/Dockerfile -t cdr-api-dev:${GITHUB_SHA} .
